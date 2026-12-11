@@ -4,8 +4,8 @@
 
 Rigorous **symbolic analytical lower and upper bounds** on the total thermal resistance $`R_{\text{VC}}`$ of an ideally sealed, properly charged passive flat vapour chamber, **exact closed-form crossover criteria** against a thickness-matched solid metal spreader ($`R_{\text{solid}}`$), **54,144+ randomized multi-fluid numerical audits**, and **machine-checked Lean 4 / Mathlib proofs** of the core lower-bound and crossover theorems.
 
-![Vapour Chamber vs Solid Copper Overview](./overview_map.png)
-*Left: Regime crossover map in physical mm units ($100\times 100\text{ mm}$ Cu–Water, $Q=50\text{ W}$, $\text{Bi}=0.30$), showing where solid copper wins vs. where a vapour chamber reduces resistance by up to ~80%. Right: All 15 published experiments and 9 quantitative 3D CFD points sit strictly above the analytical lower bound $`R_{\text{analytical, min}}`$ (full 6-panel dimensionless phase diagram in [`crossover_map.png`](./crossover_map.png)).*
+![Vapour Chamber vs Solid Copper Crossover Map](./overview_map.png)
+> Regime crossover map in physical mm units (100×100 mm Cu–Water, $Q = 50\text{ W}$, $\text{Bi} = 0.30$): solid copper wins on the left (vapour-choked), while a vapour chamber cuts thermal resistance by up to ~80% on the right. Full 6-panel dimensionless phase diagram: [`crossover_map.png`](./crossover_map.png).
 
 ### Quick Start: Check Your Own Vapour Chamber
 Test any geometry, fluid, metal, heat load, and cooling boundary condition in seconds using [`check_my_vc.py`](./check_my_vc.py):
