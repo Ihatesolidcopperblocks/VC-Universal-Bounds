@@ -1,4 +1,4 @@
-# Passive Flat Vapour Chamber Thermal Resistance Bounds & Solid-Spreader Crossover Criteria
+# Vapour Chamber Thermal Bounds
 
 Rigorous **symbolic analytical lower and upper bounds** on the total thermal resistance $`R_{\text{VC}}`$ of an ideally sealed, properly charged passive flat vapour chamber, **exact closed-form crossover criteria** against a thickness-matched solid metal spreader ($`R_{\text{solid}}`$), **54,144+ randomized multi-fluid numerical audits**, and **machine-checked Lean 4 / Mathlib proofs** of the core lower-bound and crossover theorems.
 
