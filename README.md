@@ -133,6 +133,16 @@ lake build
 
 ---
 
-## 7. License
+## 7. Stress-Test, Break, or Extend It
+
+Test your own geometry with [`check_my_vc.py`](./check_my_vc.py), try to break the analytical lower bound ($`R_{\text{analytical, min}}`$) or `Theorem 7.1` crossover certificate using experimental measurements or 3D CFD simulations, and open an issue or pull request if you find an edge case or want to extend the physics:
+
+* **Try to break the bound:** If you have lab or 3D conjugate CFD data for a passive flat vapour chamber (within the zero-NCG, zero-TIM-contact scope) whose thermal resistance falls below $`R_{\text{analytical, min}}`$, please open an issue with your geometry, fluid, and boundary conditions.
+* **Test your hardware:** Run `python check_my_vc.py` on your own footprint, thickness, heat load, and cooling $`h_{\text{cold}}`$ to check whether a vapour chamber is favoured or if a solid metal plate is provably better.
+* **Contributions welcome:** Multi-hotspot superposition, non-uniform condenser boundary conditions, wick/TIM contact-resistance and NCG degradation models, additional working fluids, and formalizing the remaining theorems in `LeanProof/`.
+
+---
+
+## 8. License
 
 Released under the [MIT License](./LICENSE).
