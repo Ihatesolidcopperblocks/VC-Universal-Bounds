@@ -7,6 +7,8 @@ from concurrent.futures import ProcessPoolExecutor
 import math
 import os
 import sys
+import tempfile
+os.environ.setdefault("MPLCONFIGDIR", tempfile.gettempdir())
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")

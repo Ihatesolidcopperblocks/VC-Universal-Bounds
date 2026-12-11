@@ -15,8 +15,8 @@ python check_my_vc.py --Lb 80 --Wb 80 --t 1.2 --Lh 10 --Wh 10 --Q 50 --h_cold 50
 ```
 ```text
 Solid Copper   (thickness-matched) : R_solid = 0.8051 K/W  | T_max = 65.25 C
-Best-Case VC Optimum                  : R_VC,min= 0.3470 K/W  | T_max = 42.35 C | Ic = +56.89% (OK)
-Conservative VC Bound (phi=0 deg)     : R_VC,max= 0.6611 K/W  | T_max = 58.06 C | Ic = +17.88% (OK)
+Best-Case VC Optimum                  : R_VC,min= 0.3474 K/W  | T_max = 42.37 C | Ic = +56.84% (OK)
+Conservative VC Bound (phi=0 deg)     : R_VC,max= 0.6640 K/W  | T_max = 58.20 C | Ic = +17.52% (OK)
 Verdict  : VC STRONGLY FAVORED (beats solid plate even under conservative upper bound)
 ```
 
@@ -59,29 +59,30 @@ Verified via [`verify_bounds.py`](./verify_bounds.py) using `CoolProp` Helmholtz
 
 | Verification Metric | Result ([`verification_summary.json`](./verification_summary.json)) |
 | :--- | :--- |
-| Total randomized parameter states | **54,144** (48,580 feasible best-case) |
+| Total randomized parameter states | **54,144** (48,852 feasible best-case) |
 | Analytical LB violations ($`\tilde{R}_{\text{analytical, min}} > \tilde{R}_{\text{VC, min}}`$) | **0 / 54,144 (0.0000%)** |
 | Analytical LB violations with structural wall floor | **0 / 54,144 (0.0000%)** |
-| Ordering violations ($`\tilde{R}_{\text{VC, min}} > \tilde{R}_{\text{VC, max}}`$, $0^\circ$ & $+90^\circ$) | **0 / 54,144 (0.0000%)** |
-| Horizontal vs. gravity ordering ($`\tilde{R}_{\text{VC, max}}(0^\circ) > \tilde{R}_{\text{VC, max}}(90^\circ)`$) | **1 / 54,144 (0.0018%)** (non-convex SLSQP local minimum) |
-| Analytical UB violations ($`\tilde{R}_{\text{VC, max}} > \tilde{R}_{\text{analytical, max}}`$) | **0 / 36,750 (0.0000%)** |
-| Theorem 7.1 crossover certificate false positives | **0 / 12 (0.0000%)** |
-| Full 8D `differential_evolution` + `SLSQP` global audits | **352** runs (326 feasible) — **0 violations** |
-| Lower-bound tightness ($`\tilde{R}_{\text{analytical, min}} / \tilde{R}_{\text{VC, min}}`$) | **0.9914 median**, **0.999999 max** |
+| Ordering violations ($`\tilde{R}_{\text{VC, min}} > \tilde{R}_{\text{VC, max}}`$, $0^\circ$) | **1 / 54,144 (0.0018%)** (non-convex SLSQP local minimum) |
+| Ordering violations ($`\tilde{R}_{\text{VC, min}} > \tilde{R}_{\text{VC, max}}`$, $+90^\circ$) | **0 / 54,144 (0.0000%)** |
+| Horizontal vs. gravity ordering ($`\tilde{R}_{\text{VC, max}}(0^\circ) > \tilde{R}_{\text{VC, max}}(90^\circ)`$) | **0 / 54,144 (0.0000%)** |
+| Analytical UB violations ($`\tilde{R}_{\text{VC, max}} > \tilde{R}_{\text{analytical, max}}`$) | **0 / 38,608 (0.0000%)** |
+| Theorem 7.1 crossover certificate false positives | **0 / 825 (0.0000%)** |
+| Full 8D `differential_evolution` + `SLSQP` global audits | **352** runs (327 feasible) — **0 violations** |
+| Lower-bound tightness ($`\tilde{R}_{\text{analytical, min}} / \tilde{R}_{\text{VC, min}}`$) | **0.9933 median**, **0.999998 max** |
 
 ### Per Fluid–Metal Tightness ($`\tilde{R}_{\text{analytical, min}} / \tilde{R}_{\text{VC, min}}`$)
 
 | Fluid \| Metal | Feasible States | Median Tightness | Max Tightness |
 | :--- | :---: | :---: | :---: |
-| Acetone \| Aluminum | 5,345 | 0.9934 | 0.999986 |
-| Acetone \| Copper | 5,186 | 0.9946 | 0.999995 |
-| Acetone \| Titanium | 5,911 | 0.9796 | 0.999913 |
-| Ethanol \| Aluminum | 5,007 | 0.9954 | 0.999993 |
-| Ethanol \| Copper | 4,729 | 0.9959 | 0.999996 |
-| Ethanol \| Titanium | 5,685 | 0.9858 | 0.999968 |
-| Water \| Aluminum | 5,468 | 0.9955 | 0.999997 |
-| Water \| Copper | 5,318 | 0.9959 | 0.999999 |
-| Water \| Titanium | 5,931 | 0.9888 | 0.999982 |
+| Acetone \| Aluminum | 5,372 | 0.9946 | 0.999993 |
+| Acetone \| Copper | 5,201 | 0.9955 | 0.999998 |
+| Acetone \| Titanium | 5,917 | 0.9849 | 0.999928 |
+| Ethanol \| Aluminum | 5,058 | 0.9961 | 0.999994 |
+| Ethanol \| Copper | 4,758 | 0.9965 | 0.999997 |
+| Ethanol \| Titanium | 5,719 | 0.9898 | 0.999963 |
+| Water \| Aluminum | 5,511 | 0.9962 | 0.999998 |
+| Water \| Copper | 5,370 | 0.9961 | 0.999997 |
+| Water \| Titanium | 5,946 | 0.9916 | 0.999981 |
 
 Regime phase diagrams across $`(\tau_t, \epsilon_h, \text{Bi})`$ space are plotted in [`crossover_map.png`](./crossover_map.png).
 
@@ -118,6 +119,7 @@ Requires Python 3.10+ (`pip install -r requirements.txt`):
 ```bash
 pip install -r requirements.txt
 python check_my_vc.py
+python test_suite.py
 python verify_bounds.py
 python literature_validation.py
 python compare_cfd_benchmarks.py

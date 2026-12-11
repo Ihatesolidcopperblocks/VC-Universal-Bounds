@@ -28,14 +28,21 @@ if SCRIPT_DIR not in sys.path:
 import verify_bounds as vb
 
 
-def _run_opt_best(db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c0, Bi, mp_best, tw_min):
+def _run_opt_best(db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c0, Bi, mp_best, tw_min, cons_seed=None):
+    seed_w = None
+    if cons_seed is not None:
+        xo = cons_seed
+        s3 = xo[0] + xo[1] + xo[2]
+        seed_w = [0.99 * xo[0] / s3, 0.99 * xo[1] / s3, 0.99 * xo[2] / s3, 0.005, xo[3], xo[4], xo[5]]
     r_w = vb.optimize_vc_fast(
         db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c0, Bi,
-        mp_best, t_wall_min=tw_min, optimize_walls=True, optimize_rpc=True, maxiter_slsqp=30,
+        mp_best, t_wall_min=tw_min, optimize_walls=True, optimize_rpc=True,
+        extra_seed=seed_w, maxiter_slsqp=30,
     )
     r_nw = vb.optimize_vc_fast(
         db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c0, Bi,
-        mp_best, t_wall_min=tw_min, optimize_walls=False, optimize_rpc=True, maxiter_slsqp=30,
+        mp_best, t_wall_min=tw_min, optimize_walls=False, optimize_rpc=True,
+        extra_seed=cons_seed, maxiter_slsqp=30,
     )
     cands = [r for r in (r_w, r_nw) if r.get("feasible", False)]
     if not cands:
@@ -81,7 +88,16 @@ def _eval_benchmark_case(db, *, study_num: int, label: str, citation: str, solve
     mp_fixed["f_pil_loop"] = f_pil
     mp_fixed["k_pil_ratio"] = 1.0
 
-    res_min = _run_opt_best(db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c, Bi, mp_best, tw)
+    res_max = vb.optimize_vc_fast(
+        db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c, Bi,
+        mp_cons, t_wall_min=tw, optimize_walls=False, optimize_rpc=True, maxiter_slsqp=30,
+    )
+    r_max = res_max["R_vc"] * scale
+
+    res_min = _run_opt_best(
+        db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c, Bi, mp_best, tw,
+        cons_seed=res_max.get("x_opt"),
+    )
     t_sat_ref = res_min["T_sat"]
     p_ref = db.props(fluid, t_sat_ref)
     lb0 = vb.analytical_lower_bound_with_bypass(
@@ -101,15 +117,9 @@ def _eval_benchmark_case(db, *, study_num: int, label: str, citation: str, solve
     )
     r_fixed = st_fixed["R_vc"] * scale
 
-    res_max = vb.optimize_vc_fast(
-        db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c, Bi,
-        mp_cons, t_wall_min=tw, optimize_walls=False, optimize_rpc=True, maxiter_slsqp=30,
-    )
-    r_max = res_max["R_vc"] * scale
-
     cert = vb.analytical_crossover_certificate(
         db, fluid, k_s, D_b, Q, T_amb, geom, Bi, r_sol_int_ub_dim,
-        t_wall_min=tw, f_pil_shunt=f_pil,
+        t_wall_min=tw, f_pil_shunt=f_pil, pre_h=pre_h,
     )
 
     assert r_an0 <= r_anw + 1e-9, f"{label}: R_an0={r_an0} > R_anw={r_anw}"

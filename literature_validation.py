@@ -756,11 +756,11 @@ def evaluate_prototype(db: vb.FluidSplineDB, proto: dict) -> dict:
 
     cert_7_1 = vb.analytical_crossover_certificate(
         db, fluid, k_s, D_b, Q, T_amb, geom, Bi, R_solid_int_ub,
-        t_wall_min=0.0, f_pil_shunt=proto["f_pil"], n_sub=64,
+        t_wall_min=0.0, f_pil_shunt=proto["f_pil"], n_sub=64, pre_h=m["pre_h"],
     )
     cert_7_1_wall = vb.analytical_crossover_certificate(
         db, fluid, k_s, D_b, Q, T_amb, geom, Bi, R_solid_int_ub,
-        t_wall_min=tw, f_pil_shunt=proto["f_pil"], n_sub=64,
+        t_wall_min=tw, f_pil_shunt=proto["f_pil"], n_sub=64, pre_h=m["pre_h"],
     )
 
     R_anal_min_kw = _to_target_resistance(R_anal_min_dim, Bi, R0_scale, r_def)
@@ -981,7 +981,7 @@ def find_theorem_7_1_critical_thickness(db: vb.FluidSplineDB, proto: dict) -> di
         return vb.analytical_crossover_certificate(
             db, proto["fluid"], proto["k_s"], m["D_b"], proto["Q"], m["T_amb"],
             m["geom"], m["Bi"], R_solid_int_ub, t_wall_min=0.0,
-            f_pil_shunt=proto["f_pil"], n_sub=64,
+            f_pil_shunt=proto["f_pil"], n_sub=64, pre_h=m["pre_h"],
         )
 
     lo, hi = 0.02, 2.0
@@ -1007,7 +1007,7 @@ def find_theorem_7_1_critical_thickness(db: vb.FluidSplineDB, proto: dict) -> di
         return vb.analytical_crossover_certificate(
             db, proto["fluid"], proto["k_s"], m["D_b"], proto["Q"], m["T_amb"],
             m["geom"], m["Bi"], R_solid_int_ub, t_wall_min=m["t_wall_dimless"],
-            f_pil_shunt=proto["f_pil"], n_sub=64,
+            f_pil_shunt=proto["f_pil"], n_sub=64, pre_h=m["pre_h"],
         )
 
     lo_w, hi_w = 0.05, 2.5

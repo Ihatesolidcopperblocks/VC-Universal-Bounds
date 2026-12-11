@@ -119,21 +119,21 @@ All seven critical referee findings (`C1`–`C7`) were patched across [`derivati
 ### 6.1 C7 Modal-Tail Enclosure Replay & C2 Precision Statement
 
 * **Branch-Fraction Monotonicity (`Section 6.3`):** In $`\eta_{\text{loop}} = \frac{R_{\text{shunt}}}{R_{\text{loop}} + R_{\text{shunt}}}`$, $`\frac{\partial\eta_{\text{loop}}}{\partial R_{\text{shunt}}} = \frac{R_{\text{loop}}}{(R_{\text{loop}}+R_{\text{shunt}})^2} > 0`$ and $`\frac{\partial\eta_{\text{loop}}}{\partial R_{\text{loop}}} = -\frac{R_{\text{shunt}}}{(R_{\text{loop}}+R_{\text{shunt}})^2} < 0`$. Hence $`\eta_{\text{loop}}(M)`$ for all $`M \ge M_{\text{eval}}`$ (including $M \to \infty$) is strictly enclosed by $`\eta_{\text{loop, LB}} = \frac{R_{\text{shunt, LB}}}{R_{\text{loop, UB}} + R_{\text{shunt, LB}}}`$ and $`\eta_{\text{loop, UB}} = \frac{R_{\text{shunt, UB}}}{R_{\text{loop, LB}} + R_{\text{shunt, UB}}}`$.
-* **C7 Modal-Refinement Replay (`test_c7_modal_refinement`, Astra 100 W Water–Copper, `M_eval = 64`):** Certified self-mapping box $`T_{\text{sat}} \in [308.036179,\ 308.136179]\text{ K}`$, $`\eta_{\text{loop}} \in [0.378914,\ 0.388914]`$, `R_vc_modal_ub = 15.96478459`, `R_vc_ub = 53.14477677`, `max_viol_ub = 0.00e+00`:
+* **C7 Modal-Refinement Replay (`test_c7_modal_refinement`, Astra 100 W Water–Copper, `M_eval = 64`):** Certified self-mapping box $`T_{\text{sat}} \in [304.498342,\ 304.598342]\text{ K}`$, $`\eta_{\text{loop}} \in [0.378601,\ 0.388601]`$, `R_vc_modal_ub = 15.97360218`, `R_vc_ub = 56.99281569`, `max_viol_ub = 0.00e+00`:
 
 | Modes $M$ | Converged | $`T_{\text{sat}}`$ (K) | $`\eta_{\text{loop}}`$ | `max_viol` | $`\tilde{R}_{\text{VC}}`$ |
 |---:|:---:|---:|---:|---:|---:|
-| 12 | Yes | 307.918978 | 0.374284 | `0.00e+00` | 15.37951451 |
-| 64 | Yes | 308.084316 | 0.383806 | `0.00e+00` | 15.89263367 |
-| 100 | Yes | 308.092292 | 0.384266 | `0.00e+00` | 15.91310894 |
-| 200 | Yes | 308.096172 | 0.384489 | `0.00e+00` | 15.92281155 |
-| 400 | Yes | 308.097163 | 0.384546 | `0.00e+00` | 15.92530496 |
+| 12 | Yes | 304.470319 | 0.374317 | `0.00e+00` | 15.37875716 |
+| 64 | Yes | 304.547064 | 0.383448 | `0.00e+00` | 15.90128179 |
+| 100 | Yes | 304.550862 | 0.383900 | `0.00e+00` | 15.92195802 |
+| 200 | Yes | 304.552714 | 0.384121 | `0.00e+00` | 15.93174508 |
+| 400 | Yes | 304.553189 | 0.384177 | `0.00e+00` | 15.93425742 |
 
 * **C2 Floating-Point Margin Statement:** The $10^{-9}$ outward relative padding in `FluidSplineDB.props_interval` is a floating-point numerical guard margin ($\ge 10^6$ ULPs in IEEE-754 `float64`) against spline evaluation rounding, not a formal certified interval-arithmetic proof.
 
 **Patched Full-Suite Re-Run ([`verification_summary.json`](./verification_summary.json)):**
-* **Stage A (54,144 randomized sweeps):** `viol_anal_min_vs_vc_min = 0/54,144`, `viol_anal_min_wall_vs_vc_min_wall = 0/54,144`, `viol_vc_min_vs_vc_max_horiz = 0/54,144`, `viol_vc_min_vs_vc_max_grav = 0/54,144`, `viol_vc_max_horiz_vs_grav = 0/54,144`, `viol_vc_max_vs_anal_ub = 0/36,750`, `viol_crossover_cert = 0/12` (`actual I_c<=0: 5,827`). Median LB tightness: `0.9915`, max: `0.999999`.
-* **Stage B (352 full 8D DE+SLSQP audits, $M=60$):** `de_viol_lb = 0/352`, `de_viol_min_max = 0/352`, median tightness `0.9806`, max `0.999948`.
+* **Stage A (54,144 randomized sweeps):** `viol_anal_min_vs_vc_min = 0/54,144`, `viol_anal_min_wall_vs_vc_min_wall = 0/54,144`, `viol_vc_min_vs_vc_max_horiz = 1/54,144`, `viol_vc_min_vs_vc_max_grav = 0/54,144`, `viol_vc_max_horiz_vs_grav = 0/54,144`, `viol_vc_max_vs_anal_ub = 0/38,608`, `viol_crossover_cert = 0/825` (`actual I_c<=0: 5,511`). Median LB tightness: `0.9933`, max: `0.999998`.
+* **Stage B (352 full 8D DE+SLSQP audits, $M=60$):** `de_viol_lb = 0/352`, `de_viol_min_max = 0/352`, median tightness `0.9807`, max `0.999948`.
 * **Low-Biot Kummer Cancellation Check (`test_low_biot_kummer`, $M = 200$):** 6/6 checks pass across $\mathrm{Bi} \in \{10^{-8}, 10^{-9}\}$ (centered $`\epsilon_h=0.01, \tau_t=0.05`$: `7.083600` $\in [7.083596, 7.086788]$; corner $`\epsilon_h=0.25, \tau_t=0.01`$: `20.201022` $\in [20.201022, 20.201035]$; corner $`\epsilon_h=0.25, \tau_t=0.05`$: `4.134675` $\in [4.134675, 4.134688]$), with `R_dry_lb_int <= R_dead_int` holding with zero inversion.
 
 ---

@@ -178,7 +178,7 @@ class FluidSplineDB:
     _KEYS = ("P_v", "rho_l", "rho_v", "h_fg", "sigma", "mu_l", "mu_v", "k_l", "gamma_v")
     _LOG_KEYS = {"P_v", "rho_v", "mu_l"}
 
-    def __init__(self, use_coolprop: bool = True, n_grid: int = 300):
+    def __init__(self, use_coolprop: bool = True, n_grid: int = 600):
         self.use_coolprop = bool(use_coolprop and HAS_COOLPROP)
         self.coeffs = {}
         self.meta = {}
@@ -544,19 +544,23 @@ def ell_2layer(t1: float, k1: float, t2: float, k2: float, Bi: float):
 def Z_1layer_vec(zeta: np.ndarray, t: float, Bi: float, k: float = 1.0) -> np.ndarray:
     th = np.tanh(zeta * t)
     kz = k * zeta
+    if Bi > 1.0:
+        inv_Bi = 0.0 if math.isinf(Bi) else 1.0 / Bi
+        return (inv_Bi + th / kz) / (1.0 + (kz * inv_Bi) * th)
     return (1.0 + (Bi / kz) * th) / (Bi + kz * th)
 
 
 def Z_1layer_scalar(zeta: float, t: float, Bi: float, k: float = 1.0) -> float:
     th = math.tanh(zeta * t)
     kz = k * zeta
+    if Bi > 1.0:
+        inv_Bi = 0.0 if math.isinf(Bi) else 1.0 / Bi
+        return (inv_Bi + th / kz) / (1.0 + (kz * inv_Bi) * th)
     return (1.0 + (Bi / kz) * th) / (Bi + kz * th)
 
 
 def Z_2layer_vec(zeta: np.ndarray, t1: float, k1: float, t2: float, k2: float, Bi: float) -> np.ndarray:
-    th2 = np.tanh(zeta * t2)
-    kz2 = k2 * zeta
-    Zmid = (1.0 + (Bi / kz2) * th2) / (Bi + kz2 * th2)
+    Zmid = Z_1layer_vec(zeta, t2, Bi, k=k2)
     if t1 <= 0.0:
         return Zmid
     th1 = np.tanh(zeta * t1)
@@ -604,8 +608,8 @@ class MuzychkaPlate:
         # Parseval tail weights for strict upper-bound enclosure (Eq. 2.19)
         Sx_m = 2.0 * float(np.sum(self.Im2))
         Sy_n = 2.0 * float(np.sum(self.Jn2))
-        Wx_tot = Lb / Lh - 1.0
-        Wy_tot = Wb / Wh - 1.0
+        Wx_tot = max(0.0, Lb / Lh - 1.0)
+        Wy_tot = max(0.0, Wb / Wh - 1.0)
         self.Wx_tail = max(0.0, Wx_tot - Sx_m)
         self.Wy_tail = max(0.0, Wy_tot - Sy_n)
         self.W2d_tail = max(0.0, Wx_tot * Wy_tot - Sx_m * Sy_n)
@@ -851,7 +855,8 @@ def analytical_lower_bound(g: dict, geom: dict, Bi: float,
 
     r_pe_min = 0.0
     eps_twe_max = tau_core
-    for _ in range(4):
+    for _ in range(25):
+        prev_vals = (t_we_min, t_wc_min, t_vap_min, r_pe_min, eps_twe_max)
         t_wtot_eff = max(t_we_min + t_wc_min, t_wtot_0)
         if t_vap_min + t_wtot_eff >= tau_core:
             return dry_result("choked_sonic_visc_cap")
@@ -873,6 +878,9 @@ def analytical_lower_bound(g: dict, geom: dict, Bi: float,
         t_vap_min = max(t_vap_min, t_vap_ent, t_vap_cv)
         C_c = 256.0 * (g["N_cap"] ** 2) * G_e * G_c / eps_twe_max
         t_wc_min = max(t_wc_min, C_c ** (1.0 / 3.0))
+        cur_vals = (t_we_min, t_wc_min, t_vap_min, r_pe_min, eps_twe_max)
+        if all(abs(c - p) <= 1e-12 * max(1e-15, abs(c)) for c, p in zip(cur_vals, prev_vals)):
+            break
 
     t_wtot_eff = max(t_we_min + t_wc_min, t_wtot_0)
     if t_vap_min + t_wtot_eff >= tau_core or t_we_min > eps_h / g["N_boil"]:
@@ -901,17 +909,22 @@ def analytical_lower_bound(g: dict, geom: dict, Bi: float,
         tv = max(t_vap_min, min(t_vap_max, t_v_hi))
         return 12.0 * g["Pi_v"] * Lam / (Wc * (tv * tv) * (tv + 6.0 * g["lam_mfp"]))
 
-    # Decoupled + coupled (t_e + t_vap <= tau_ev) refinement (Theorem 5.2)
+    # Decoupled + coupled (t_e + t_vap <= tau_ev) K=16 monotone partition refinement (Theorem 5.2)
     R_evap_lb = evap_lb_for_cap(t_e_max)
     R_vap_lb = vap_lb_for_cap(t_vap_max)
     R_ev_sum = R_evap_lb + R_vap_lb
     tau_ev = tau_t - t_wall_min - t_wc_min
-    if t_e_min + t_vap_min < tau_ev:
-        # Closed-form split at midpoint of remaining slack
-        t_v_mid = 0.5 * (t_vap_min + t_vap_max)
-        case_a = R_evap_lb + vap_lb_for_cap(t_v_mid)
-        case_b = evap_lb_for_cap(tau_ev - t_v_mid) + R_vap_lb
-        R_ev_sum = max(R_ev_sum, min(case_a, case_b))
+    t_vap_hi_part = min(t_vap_max, tau_ev - t_e_min)
+    if t_e_min + t_vap_min < tau_ev and t_vap_hi_part > t_vap_min * (1.0 + 1e-12):
+        if t_vap_min > 0.0:
+            tv_grid = np.geomspace(t_vap_min, t_vap_hi_part, 17)
+        else:
+            tv_grid = np.linspace(t_vap_min, t_vap_hi_part, 17)
+        best_part = min(
+            evap_lb_for_cap(tau_ev - float(tv_grid[k])) + vap_lb_for_cap(float(tv_grid[k + 1]))
+            for k in range(16)
+        )
+        R_ev_sum = max(R_ev_sum, best_part)
 
     # 3. Condenser interfacial + condenser wick optimal-porosity calculus bound (Eq. 5.15)
     R_int_c = 1.0 / (g["Bi_int"] * alpha_c)
@@ -938,6 +951,10 @@ def analytical_lower_bound(g: dict, geom: dict, Bi: float,
     R_loop_lb = R_ev_sum + R_int_c + R_wick_c_lb + R_spread_c_lb
     t_core_min = t_vap_min + t_wtot_eff
     R_shunt_lb, psi_max = shunt_lb(t_core_min)
+    gamma_shunt = max(psi_max, phi_shunt)
+    if R_solid_int is not None:
+        rho_shunt_loc = max(rho_dry, shunt_ratio_floor_rho(gamma_shunt, tau_t, beta_b, Bi))
+        R_shunt_lb = max(R_shunt_lb, rho_shunt_loc * R_solid_int)
     R_vc_lb = 1.0 / (1.0 / R_loop_lb + 1.0 / R_shunt_lb) + R_cold
     r_s_dry, _ = shunt_lb(0.0)
     if R_solid_int is not None:
@@ -948,8 +965,9 @@ def analytical_lower_bound(g: dict, geom: dict, Bi: float,
         R_loop_lb=R_loop_lb, R_shunt_lb=R_shunt_lb,
         R_evap_lb=R_evap_lb, R_vap_lb=R_vap_lb, R_wick_c_lb=R_wick_c_lb,
         R_spread_c_lb=R_spread_c_lb, choked=False,
-        gamma_shunt=max(psi_max, phi_shunt), rho_dry=rho_dry, regime=regime,
-        t_vap_min=t_vap_min, t_we_min=t_we_min, t_wc_min=t_wc_min, r_pe_min=r_pe_min,
+        gamma_shunt=gamma_shunt, rho_dry=rho_dry, regime=regime,
+        t_vap_min=t_vap_min, t_we_min=t_we_min, t_wc_min=t_wc_min,
+        t_wtot_eff=t_wtot_eff, r_pe_min=r_pe_min,
     )
 
 
@@ -965,7 +983,7 @@ def analytical_lower_bound_with_bypass(p: dict, k_s: float, D_b: float, Q: float
     phi_shunt = (1.0 - geom["alpha_c"]) + f_pil_shunt * geom["alpha_c"]
     rho_cur = shunt_ratio_dry_rho(phi_shunt, geom["tau_t"], Bi)
     lb = None
-    for _ in range(3):
+    for _ in range(8):
         eta_min = (rho_cur - 1.0) / rho_cur
         g_eff = compute_dimless_groups(p, k_s, D_b, eta_min * Q, sigma_c=1.0, r_n=1.0e-6)
         lb = analytical_lower_bound(
@@ -974,7 +992,11 @@ def analytical_lower_bound_with_bypass(p: dict, k_s: float, D_b: float, Q: float
         )
         if lb["choked"]:
             break
-        rho_cur = max(rho_cur, shunt_ratio_floor_rho(lb["gamma_shunt"], geom["tau_t"], geom["beta_b"], Bi))
+        rho_new = max(rho_cur, shunt_ratio_floor_rho(lb["gamma_shunt"], geom["tau_t"], geom["beta_b"], Bi))
+        if rho_new <= rho_cur * (1.0 + 1e-12):
+            rho_cur = rho_new
+            break
+        rho_cur = rho_new
     eta_min = (rho_cur - 1.0) / rho_cur
     R_solid = R_solid_int + 1.0 / Bi
     R_vc_lb_universal = R_solid if lb["choked"] else min(R_solid, lb["R_vc_lb"])
@@ -1089,48 +1111,72 @@ def analytical_upper_bound(g_cons: dict, geom: dict, Bi: float, phi_deg: float,
     if tau_core <= 1e-12:
         return dict(R_vc_ub=R_shunt_ub + R_cold, feasible=False)
 
-    eps0 = 0.50
-    k_hs = k_eff_hs_lower(eps0, g_cons["kappa"])
     t_vap_ch = max(g_cons["N_sonic"] / Wc_eff, (g_cons["N_visc"] * Lam / Wc_eff) ** (1.0 / 3.0))
     if t_vap_ch >= tau_core:
         return dict(R_vc_ub=R_shunt_ub + R_cold, feasible=False)
 
-    t_vap = 0.5 * tau_core if t_vap_ch <= 0.5 * tau_core else 0.5 * (t_vap_ch + tau_core)
-    tau_wick = tau_core - t_vap
     w_e = math.sqrt(G_e) / (math.sqrt(G_e) + math.sqrt(G_c))
-    t_we_boil_max = eps_h * k_hs / g_cons["N_boil"]
-    t_we = min(t_we_boil_max, w_e * tau_wick)
-    t_wc = tau_wick - t_we
-    if t_we <= 1e-12 or t_wc <= 1e-12:
-        return dict(R_vc_ub=R_shunt_ub + R_cold, feasible=False)
+    Kn_base = g_cons["lam_mfp"]
+    portfolio = (
+        (0.50, 0.50, 0.50),
+        (0.65, 0.60, 0.60),
+        (0.78, 0.70, 0.70),
+        (0.35, 0.72, 0.72),
+        (0.45, 0.25, 0.65),
+        (0.60, 0.30, 0.55),
+        (0.85, 0.75, 0.75),
+    )
+    feas_cands = []
+    for f_vap_target, eps_e, eps_c in portfolio:
+        k_hs_e = k_eff_hs_lower(eps_e, g_cons["kappa"])
+        t_vap = (
+            f_vap_target * tau_core
+            if f_vap_target * tau_core > 1.02 * t_vap_ch
+            else 0.5 * (t_vap_ch + tau_core)
+        )
+        if t_vap <= t_vap_ch or t_vap >= tau_core:
+            continue
+        tau_wick = tau_core - t_vap
+        t_we_boil_max = eps_h * k_hs_e / g_cons["N_boil"]
+        t_we = min(t_we_boil_max, w_e * tau_wick)
+        t_wc = tau_wick - t_we
+        if t_we <= 1e-12 or t_wc <= 1e-12:
+            continue
 
-    r_pc = 0.5 * t_wc
-    Kn = g_cons["lam_mfp"] / t_vap
-    dp_vap = (12.0 * g_cons["N_vap_cap"] * Lam / (Wc_eff * t_vap**3)) * (
-        1.0 / (1.0 + 6.0 * Kn) + xi_pil
-    ) + 0.5 * C_inert * g_cons["We_v"] / (Wc_eff**2 * t_vap**2)
-    dp_liq_c = 8.0 * tau_w * g_cons["N_cap"] * G_c / (eps0 * r_pc**2 * t_wc)
-    dp_forch_c = c_F * g_cons["We_l"] * (math.sqrt(8.0 * tau_w) / (math.sqrt(eps0) * r_pc * t_wc**2)) * (
-        Lam / (2.0 * Wc_eff**2)
-    )
-    B_tot = dp_liq_c + dp_forch_c + dp_vap + Bo_L * sin_phi
-    A_e = 8.0 * tau_w * g_cons["N_cap"] * G_e / (eps0 * t_we)
-    forch_e_coeff = c_F * g_cons["We_l"] * (math.sqrt(2.0 * tau_w) / (math.sqrt(eps0) * t_we**2)) * (
-        (geom["M_conv"]**2) / (4.0 * (math.pi**2) * geom["rh"]) + Lam / (2.0 * Wc_eff**2)
-    )
-    c_hat = cos_th - forch_e_coeff
-    r_ent_max = (Wc_eff * t_vap / g_cons["N_ent"]) ** 2 if g_cons["N_ent"] > 0.0 else math.inf
-    r_max = min(0.5 * t_we, r_ent_max)
-    r_pe = solve_capillary_pore_root(A_e, c_hat, B_tot, r_max)
-    if r_pe is None:
-        return dict(R_vc_ub=R_shunt_ub + R_cold, feasible=False)
+        r_pc = 0.5 * t_wc
+        Kn = Kn_base / t_vap
+        dp_vap = (12.0 * g_cons["N_vap_cap"] * Lam / (Wc_eff * t_vap**3)) * (
+            1.0 / (1.0 + 6.0 * Kn) + xi_pil
+        ) + 0.5 * C_inert * g_cons["We_v"] / (Wc_eff**2 * t_vap**2)
+        dp_liq_c = 8.0 * tau_w * g_cons["N_cap"] * G_c / (eps_c * r_pc**2 * t_wc)
+        dp_forch_c = c_F * g_cons["We_l"] * (math.sqrt(8.0 * tau_w) / (math.sqrt(eps_c) * r_pc * t_wc**2)) * (
+            Lam / (2.0 * Wc_eff**2)
+        )
+        B_tot = dp_liq_c + dp_forch_c + dp_vap + Bo_L * sin_phi
+        A_e = 8.0 * tau_w * g_cons["N_cap"] * G_e / (eps_e * t_we)
+        forch_e_coeff = c_F * g_cons["We_l"] * (math.sqrt(2.0 * tau_w) / (math.sqrt(eps_e) * t_we**2)) * (
+            (geom["M_conv"]**2) / (4.0 * (math.pi**2) * geom["rh"]) + Lam / (2.0 * Wc_eff**2)
+        )
+        c_hat = cos_th - forch_e_coeff
+        r_ent_max = (Wc_eff * t_vap / g_cons["N_ent"]) ** 2 if g_cons["N_ent"] > 0.0 else math.inf
+        r_max = min(0.5 * t_we, r_ent_max)
+        r_pe = solve_capillary_pore_root(A_e, c_hat, B_tot, r_max)
+        if r_pe is None:
+            continue
 
-    res = eval_analytical_upper_bound_for_allocation(
-        t_we, t_vap, t_wc, eps0, eps0, r_pe, r_pc,
-        g_cons, geom, Bi, t_wall_min=t_wall_min, C_men=C_men, f_pil=f_pil, C_inert=C_inert,
-    )
-    res["x_circ"] = np.array([t_we / tau_core, t_vap / tau_core, t_wc / tau_core, eps0, eps0, 1.0])
-    return res
+        res_c = eval_analytical_upper_bound_for_allocation(
+            t_we, t_vap, t_wc, eps_e, eps_c, r_pe, r_pc,
+            g_cons, geom, Bi, t_wall_min=t_wall_min, C_men=C_men, f_pil=f_pil, C_inert=C_inert,
+        )
+        res_c["x_circ"] = np.array([t_we / tau_core, t_vap / tau_core, t_wc / tau_core, eps_e, eps_c, 1.0])
+        feas_cands.append(res_c)
+
+    if not feas_cands:
+        return dict(R_vc_ub=R_shunt_ub + R_cold, feasible=False)
+    feas_cands.sort(key=lambda r: r["R_vc_ub"])
+    best_res = feas_cands[0]
+    best_res["candidates"] = [c["x_circ"] for c in feas_cands[:3]]
+    return best_res
 
 
 def evaluate_constructive_witness(db: FluidSplineDB, fluid: str, k_s: float,
@@ -1414,24 +1460,29 @@ def analytical_upper_bound_self_consistent(db: FluidSplineDB, fluid: str, k_s: f
         return dict(R_vc_ub=math.inf, feasible=False)
 
     tau_core = geom["tau_t"] - 2.0 * t_wall_min
-    xc = ub["x_circ"].copy()
-    t_we = 0.98 * float(xc[0] * tau_core)
-    t_vap = float(xc[1] * tau_core)
-    t_wc = float(tau_core - t_vap - t_we)
-    eps_e = float(xc[3])
-    eps_c = float(xc[4])
-    r_pc_frac = float(xc[5])
-    xc[0] = t_we / tau_core
-    xc[2] = t_wc / tau_core
+    cand_list = ub.get("candidates", [ub["x_circ"]])
+    last_res = dict(R_vc_ub=math.inf, feasible=False)
+    for xc_raw in cand_list:
+        xc = xc_raw.copy()
+        t_we = 0.98 * float(xc[0] * tau_core)
+        t_vap = float(xc[1] * tau_core)
+        t_wc = float(tau_core - t_vap - t_we)
+        eps_e = float(xc[3])
+        eps_c = float(xc[4])
+        r_pc_frac = float(xc[5])
+        xc[0] = t_we / tau_core
+        xc[2] = t_wc / tau_core
 
-    res = evaluate_constructive_witness(
-        db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c_cons, Bi,
-        t_we, t_vap, t_wc, t_wall_min, eps_e, eps_c, r_pc_frac,
-        mode_params_cons, T_init=T_sat, M_eval=M_eval,
-    )
-    if res["feasible"]:
-        res["x_circ"] = xc
-    return res
+        res = evaluate_constructive_witness(
+            db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c_cons, Bi,
+            t_we, t_vap, t_wc, t_wall_min, eps_e, eps_c, r_pc_frac,
+            mode_params_cons, T_init=T_sat, M_eval=M_eval,
+        )
+        if res["feasible"]:
+            res["x_circ"] = xc
+            return res
+        last_res = res
+    return last_res
 
 
 def analytical_crossover_certificate(db: FluidSplineDB, fluid: str, k_s: float,
@@ -1439,7 +1490,8 @@ def analytical_crossover_certificate(db: FluidSplineDB, fluid: str, k_s: float,
                                      geom: dict, Bi: float, R_solid_int_ub: float,
                                      t_wall_min: float = 0.0,
                                      f_pil_shunt: float = 0.0,
-                                     n_sub: int = 64) -> bool:
+                                     n_sub: int = 64,
+                                     pre_h: MuzychkaPlate = None) -> bool:
     """
     Theorem 7.1 unconditional subinterval-enclosed crossover certificate (C2, C3, C4, C5).
     Uses unconditional I_cross = [T_cold, T_amb + Q * R_solid_UB], checks bounds [T_lo, T_hi],
@@ -1459,6 +1511,8 @@ def analytical_crossover_certificate(db: FluidSplineDB, fluid: str, k_s: float,
     beta_b = geom["beta_b"]
     phi_shunt = (1.0 - geom["alpha_c"]) + f_pil_shunt * geom["alpha_c"]
     rho_dry = shunt_ratio_dry_rho(phi_shunt, tau_t, Bi)
+    if pre_h is not None and R_solid_int_ub > 0.0:
+        rho_dry = max(rho_dry, pre_h.R_ortho_int_lb(tau_t, Bi, 1.0, phi_shunt) / R_solid_int_ub)
 
     n_sub = max(64, int(n_sub))
     edges = np.linspace(T_cold, max(T_cold, T_max), n_sub + 1)
@@ -1468,7 +1522,7 @@ def analytical_crossover_certificate(db: FluidSplineDB, fluid: str, k_s: float,
         p_min, p_max = db.props_interval(fluid, T_a, T_b)
         rho_cur = rho_dry
         lb = None
-        for _ in range(3):
+        for _ in range(8):
             eta_min = (rho_cur - 1.0) / rho_cur
             g_sub = compute_dimless_groups_subinterval_lb(
                 p_min, p_max, T_a, T_b, k_s, D_b, eta_min * Q, sigma_c=1.0, r_n=1.0e-6
@@ -1478,7 +1532,16 @@ def analytical_crossover_certificate(db: FluidSplineDB, fluid: str, k_s: float,
             )
             if lb["choked"]:
                 break
-            rho_cur = max(rho_cur, shunt_ratio_floor_rho(lb["gamma_shunt"], tau_t, beta_b, Bi))
+            rho_new = max(rho_cur, shunt_ratio_floor_rho(lb["gamma_shunt"], tau_t, beta_b, Bi))
+            if pre_h is not None and R_solid_int_ub > 0.0:
+                t_core_min = lb["t_vap_min"] + lb["t_wtot_eff"]
+                kxy_max = max(phi_shunt, 1.0 - geom["alpha_c"] * min(1.0, max(0.0, t_core_min) / tau_t))
+                rho_geom = pre_h.R_ortho_int_lb(tau_t, Bi, kxy_max, phi_shunt) / R_solid_int_ub
+                rho_new = max(rho_new, rho_geom)
+            if rho_new <= rho_cur * (1.0 + 1e-12):
+                rho_cur = rho_new
+                break
+            rho_cur = rho_new
         if lb["choked"]:
             continue
         if rho_cur <= 1.0 + 1e-12:
@@ -1592,13 +1655,15 @@ def solve_self_consistent_T(db: FluidSplineDB, fluid: str, k_s: float, D_b: floa
                             t_walle: float, t_wallc: float,
                             eps_e: float, eps_c: float,
                             r_pe_override, r_pc_frac: float,
-                            mode_params: dict, max_iter: int = 5,
-                            T_init=None, R_spread_c_const=None, R_shunt_const=None,
-                            tol_T: float = 1e-3, tol_q: float = 1e-4) -> dict:
+                            mode_params: dict, max_iter: int = 15,
+                            T_init=None, q_init=None,
+                            R_spread_c_const=None, R_shunt_const=None,
+                            tol_T: float = 1e-6, tol_q: float = 1e-6) -> dict:
     """
     Solve exact self-consistent saturation temperature fixed point (Eq. 3.13):
       T_sat = T_amb + Q*R_cold + Q_loop * R_cond_tot(T_sat).
-    Precomputes T_sat-independent condenser wall & shunt resistances outside loop.
+    Uses Aitken delta-squared acceleration with damped Picard fallback and
+    precomputes T_sat-independent condenser wall & shunt resistances outside loop.
     """
     R0_scale = 1.0 / (k_s * D_b)
     R_cold = 1.0 / Bi
@@ -1615,7 +1680,7 @@ def solve_self_consistent_T(db: FluidSplineDB, fluid: str, k_s: float, D_b: floa
             q_loop_frac=1.0, out_of_bounds=True, converged=False,
         )
     T_sat = float(np.clip(T_cold if T_init is None else T_init, T_lo_f, T_hi_f))
-    q_loop_est = 1.0
+    q_loop_est = float(np.clip(1.0 if q_init is None else q_init, 1e-6, 1.0))
 
     f_pil_loop = mode_params["f_pil_loop"]
     f_pil_shunt = mode_params["f_pil_shunt"]
@@ -1642,6 +1707,7 @@ def solve_self_consistent_T(db: FluidSplineDB, fluid: str, k_s: float, D_b: floa
 
     last = None
     converged = False
+    T_prev = T_f_prev = q_prev = q_f_prev = None
     for _ in range(max_iter):
         p = db.props(fluid, T_sat)
         Q_loop = max(1e-6, q_loop_est) * Q
@@ -1693,8 +1759,29 @@ def solve_self_consistent_T(db: FluidSplineDB, fluid: str, k_s: float, D_b: floa
             last["converged"] = True
             converged = True
             break
-        T_sat = 0.70 * T_clip + 0.30 * T_sat
-        q_loop_est = 0.70 * q_loop_frac + 0.30 * q_loop_est
+
+        T_next = 0.75 * T_clip + 0.25 * T_sat
+        q_next = 0.75 * q_loop_frac + 0.25 * q_loop_est
+        if T_prev is not None and not oob:
+            dT1 = T_f_prev - T_prev
+            dT2 = T_clip - T_sat
+            denom_T = dT2 - dT1
+            if abs(denom_T) > 1e-12 and abs(dT2) < abs(dT1):
+                T_ait = T_sat - dT2 * (T_sat - T_prev) / denom_T
+                if T_lo_f <= T_ait <= T_hi_f and abs(T_ait - T_sat) <= 2.0 * abs(dT2) + 1e-6:
+                    T_next = T_ait
+            dq1 = q_f_prev - q_prev
+            dq2 = q_loop_frac - q_loop_est
+            denom_q = dq2 - dq1
+            if abs(denom_q) > 1e-12 and abs(dq2) < abs(dq1):
+                q_ait = q_loop_est - dq2 * (q_loop_est - q_prev) / denom_q
+                if 1e-6 <= q_ait <= 1.0 and abs(q_ait - q_loop_est) <= 2.0 * abs(dq2) + 1e-6:
+                    q_next = q_ait
+
+        T_prev, T_f_prev = T_sat, T_clip
+        q_prev, q_f_prev = q_loop_est, q_loop_frac
+        T_sat = T_next
+        q_loop_est = q_next
     if last is not None:
         last["converged"] = converged
     return last
@@ -1789,12 +1876,29 @@ def optimize_vc_fast(db: FluidSplineDB, fluid: str, k_s: float, D_b: float,
             np.array([0.15, 0.72, 0.13, 0.30, 0.30, 0.50]),
             np.array([0.05, 0.88, 0.07, 0.80, 0.75, 0.95]),
         ]
+    FEAS_TOL = 1e-6
+    T_lo_f, T_hi_f = FLUID_EVAL_BOUNDS_K[fluid]
+    if T_lo_f - 1e-9 <= T_cold <= T_hi_f + 1e-9:
+        p_c = db.props(fluid, min(max(T_cold, T_lo_f), T_hi_f))
+        g_c = compute_dimless_groups(p_c, k_s, D_b, Q, sigma_c=mode_params["sigma_c"], r_n=mode_params["r_n"])
+        Wc_eff_p = (1.0 - mode_params["f_pil_loop"]) * math.sqrt(geom["alpha_c"] / geom["beta_b"])
+        t_v_ch = max(g_c["N_sonic"] / Wc_eff_p, (g_c["N_visc"] * geom["Lam"] / Wc_eff_p) ** (1.0 / 3.0))
+        f_v_p = min(0.86, max(0.25, 1.15 * t_v_ch / tau_rem)) if t_v_ch < tau_rem else 0.78
+        f_rem = max(0.02, 1.0 - f_v_p)
+        if optimize_walls:
+            phys_seed = np.array([0.55 * f_rem, f_v_p, 0.38 * f_rem, 0.03 * f_rem, 0.45, 0.40])
+            if optimize_rpc:
+                phys_seed = np.append(phys_seed, 0.80)
+        else:
+            phys_seed = np.array([0.58 * f_rem, f_v_p, 0.42 * f_rem, 0.55, 0.55, 0.88])
+        seeds.append(phys_seed)
+
     if extra_seed is not None:
         seeds.append(np.asarray(extra_seed, dtype=float))
 
     best_feas = None
     best_x = None
-    last_T = [T_cold]
+    last_state = [T_cold, 1.0]
 
     def unpack(x):
         if optimize_walls:
@@ -1819,27 +1923,31 @@ def optimize_vc_fast(db: FluidSplineDB, fluid: str, k_s: float, D_b: float,
             eps_e, eps_c, rpc_f = x[3], x[4], x[5]
         return t_we, t_vap, t_wc, t_walle, t_wallc, eps_e, eps_c, rpc_f
 
-    def eval_x(x, max_it=4):
+    def eval_x(x, max_it=10, tol_T=1e-6, tol_q=1e-6):
         t_we, t_vap, t_wc, t_walle, t_wallc, eps_e, eps_c, rpc_f = unpack(x)
         st = solve_self_consistent_T(
             db, fluid, k_s, D_b, Q, T_amb, geom, pre_h, pre_c, Bi,
             t_we, t_vap, t_wc, t_walle, t_wallc, eps_e, eps_c,
-            None, rpc_f, mode_params, max_iter=max_it, T_init=last_T[0],
+            None, rpc_f, mode_params, max_iter=max_it,
+            T_init=last_state[0], q_init=last_state[1],
             R_spread_c_const=R_spread_c_fixed, R_shunt_const=R_shunt_fixed,
+            tol_T=tol_T, tol_q=tol_q,
         )
-        last_T[0] = st["T_sat"]
+        if not st.get("out_of_bounds", False):
+            last_state[0] = st["T_sat"]
+            last_state[1] = st["q_loop_frac"]
         return st
 
     seed_results = []
     for s0 in seeds:
-        st = eval_x(s0, max_it=6)
+        st = eval_x(s0, max_it=15, tol_T=1e-6, tol_q=1e-6)
         seed_results.append((st["max_viol"], st["R_vc"], s0, st))
-        if st["max_viol"] <= 1e-5:
+        if st["max_viol"] <= FEAS_TOL:
             if best_feas is None or st["R_vc"] < best_feas["R_vc"]:
                 best_feas = st
                 best_x = s0.copy()
 
-    feas_sorted = [sr for sr in seed_results if sr[0] <= 1e-5]
+    feas_sorted = [sr for sr in seed_results if sr[0] <= FEAS_TOL]
     if feas_sorted:
         feas_sorted.sort(key=lambda r: r[1])
         x0 = feas_sorted[0][2].copy()
@@ -1861,48 +1969,71 @@ def optimize_vc_fast(db: FluidSplineDB, fluid: str, k_s: float, D_b: float,
     lo_b = [b[0] for b in bounds]
     hi_b = [b[1] for b in bounds]
     x_cur = x0
-    if st0["max_viol"] > 1e-6:
+    if st0["max_viol"] > FEAS_TOL:
         res_f = minimize(
-            lambda x: eval_x(x, max_it=3)["max_viol"],
+            lambda x: eval_x(x, max_it=6, tol_T=1e-5, tol_q=1e-5)["max_viol"],
             x_cur, method="SLSQP", bounds=bounds, constraints=[lin_con],
-            options={"maxiter": 14, "ftol": 1e-4},
+            options={"maxiter": 16, "ftol": 1e-5},
         )
         x_cur = np.clip(res_f.x, lo_b, hi_b)
-        st_f = eval_x(x_cur, max_it=4)
-        if st_f["max_viol"] <= 1e-6:
+        st_f = eval_x(x_cur, max_it=12, tol_T=1e-6, tol_q=1e-6)
+        if st_f["max_viol"] <= FEAS_TOL:
             if best_feas is None or st_f["R_vc"] < best_feas["R_vc"]:
                 best_feas = st_f
                 best_x = x_cur.copy()
 
     # Only run objective minimization if feasibility is reached or nearly reached
-    if best_feas is not None or eval_x(x_cur, max_it=2)["max_viol"] < 0.05:
-        cache = {"x": None, "st": None}
+    if best_feas is not None or eval_x(x_cur, max_it=4)["max_viol"] < 0.05:
+        starts = [x_cur]
+        if maxiter_slsqp >= 25:
+            if len(feas_sorted) > 1:
+                x1 = feas_sorted[1][2].copy()
+                if np.linalg.norm(x1 - x_cur) > 0.08:
+                    starts.append(x1)
+            elif extra_seed is not None:
+                xs = np.clip(np.asarray(extra_seed, dtype=float), lo_b, hi_b)
+                if np.linalg.norm(xs - x_cur) > 0.05:
+                    starts.append(xs)
 
-        def get_st(x):
-            if cache["x"] is None or not np.array_equal(x, cache["x"]):
-                cache["x"] = x.copy()
-                cache["st"] = eval_x(x, max_it=3)
-            return cache["st"]
+        for x_start in starts:
+            cache = {"x": None, "st": None}
 
-        cons = [lin_con, {"type": "ineq", "fun": lambda x: -get_st(x)["max_viol"]}]
-        res = minimize(
-            lambda x: get_st(x)["R_vc"],
-            x_cur, method="SLSQP", bounds=bounds, constraints=cons,
-            options={"maxiter": maxiter_slsqp, "ftol": 1e-4},
-        )
-        xr = np.clip(res.x, lo_b, hi_b)
-        st_r = eval_x(xr, max_it=6)
-        if st_r["max_viol"] <= 1e-5:
-            if best_feas is None or st_r["R_vc"] < best_feas["R_vc"]:
-                best_feas = st_r
-                best_x = xr.copy()
+            def get_st(x):
+                if cache["x"] is None or not np.array_equal(x, cache["x"]):
+                    cache["x"] = x.copy()
+                    cache["st"] = eval_x(x, max_it=6, tol_T=1e-5, tol_q=1e-5)
+                return cache["st"]
+
+            cons = [lin_con, {"type": "ineq", "fun": lambda x: -get_st(x)["max_viol"]}]
+            res = minimize(
+                lambda x: get_st(x)["R_vc"],
+                x_start, method="SLSQP", bounds=bounds, constraints=cons,
+                options={"maxiter": maxiter_slsqp, "ftol": 1e-5},
+            )
+            xr = np.clip(res.x, lo_b, hi_b)
+            st_r = eval_x(xr, max_it=15, tol_T=1e-6, tol_q=1e-6)
+            if st_r["max_viol"] <= FEAS_TOL:
+                if best_feas is None or st_r["R_vc"] < best_feas["R_vc"]:
+                    best_feas = st_r
+                    best_x = xr.copy()
 
     if best_feas is not None:
+        t_we, t_vap, t_wc, t_walle, t_wallc, eps_e, eps_c, _ = unpack(best_x)
         return dict(
             R_vc=best_feas["R_vc"], T_sat=best_feas["T_sat"],
+            q_loop_frac=best_feas["q_loop_frac"],
+            r_pe=best_feas["r_pe"], r_pc=best_feas["r_pc"],
+            R_shunt=best_feas["R_shunt"], R_cond_tot=best_feas["R_cond_tot"],
+            max_viol=best_feas["max_viol"],
             feasible=True, R_loop=best_feas["R_loop"], g=best_feas["g"], x_opt=best_x,
+            allocation=dict(
+                t_we=t_we, t_vap=t_vap, t_wc=t_wc,
+                t_walle=t_walle, t_wallc=t_wallc,
+                eps_e=eps_e, eps_c=eps_c,
+                r_pe=best_feas["r_pe"], r_pc=best_feas["r_pc"],
+            ),
         )
-    return dict(R_vc=R_dead, T_sat=T_cold, feasible=False, R_loop=math.inf, x_opt=None)
+    return dict(R_vc=R_dead, T_sat=T_cold, q_loop_frac=0.0, feasible=False, R_loop=math.inf, x_opt=None)
 
 
 def optimize_vc_de_slsqp_full8d(db: FluidSplineDB, fluid: str, k_s: float, D_b: float,
@@ -2072,16 +2203,16 @@ def _sweep_worker_chunk(args):
         Q = pt["Q"]
         T_amb = pt["T_amb"]
 
-        pre_h = MuzychkaPlate(geom["Lb"], geom["Wb"], geom["Lh"], geom["Wh"], geom["xh"], geom["yh"], M=12)
+        pre_h = MuzychkaPlate(geom["Lb"], geom["Wb"], geom["Lh"], geom["Wh"], geom["xh"], geom["yh"], M=16)
         Lc = math.sqrt(geom["alpha_c"]) * geom["Lb"]
         Wc_d = math.sqrt(geom["alpha_c"]) * geom["Wb"]
-        pre_c0 = MuzychkaPlate(geom["Lb"], geom["Wb"], Lc, Wc_d, 0.5 * geom["Lb"], 0.5 * geom["Wb"], M=12)
+        pre_c0 = MuzychkaPlate(geom["Lb"], geom["Wb"], Lc, Wc_d, 0.5 * geom["Lb"], 0.5 * geom["Wb"], M=16)
 
         # Conservative condenser footprint (f_pil = 0.05)
         A_c_cons = 0.95 * geom["alpha_c"]
         Lc_cons = math.sqrt(A_c_cons) * geom["Lb"]
         Wc_cons = math.sqrt(A_c_cons) * geom["Wb"]
-        pre_c_cons = MuzychkaPlate(geom["Lb"], geom["Wb"], Lc_cons, Wc_cons, 0.5 * geom["Lb"], 0.5 * geom["Wb"], M=12)
+        pre_c_cons = MuzychkaPlate(geom["Lb"], geom["Wb"], Lc_cons, Wc_cons, 0.5 * geom["Lb"], 0.5 * geom["Wb"], M=16)
 
         R_solid_int = pre_h.R_1layer_int(geom["tau_t"], Bi)
         R_solid = R_solid_int + 1.0 / Bi
@@ -2106,6 +2237,14 @@ def _sweep_worker_chunk(args):
             t_wall_min=tw_struct, optimize_walls=False, optimize_rpc=True,
             extra_seed=seed_m0, maxiter_slsqp=14,
         )
+        if res_max_0["feasible"] and res_max_90["feasible"] and res_max_0["R_vc"] > res_max_90["R_vc"] * (1.0 + 1e-6):
+            res_max_0_r = optimize_vc_fast(
+                db, fl, k_s, D_b, Q, T_amb, geom, pre_h, pre_c_cons, Bi, mp_max_0,
+                t_wall_min=tw_struct, optimize_walls=False, optimize_rpc=True,
+                extra_seed=res_max_90["x_opt"], maxiter_slsqp=35,
+            )
+            if res_max_0_r["feasible"] and res_max_0_r["R_vc"] < res_max_0["R_vc"]:
+                res_max_0 = res_max_0_r
 
         # Map conservative solution (if feasible) to wall-optimized seed format for best-case
         seed_from_cons = None
@@ -2138,7 +2277,9 @@ def _sweep_worker_chunk(args):
             t_wall_min=0.0, optimize_walls=True, optimize_rpc=False,
             extra_seed=seed_pure, maxiter_slsqp=16,
         )
-        # If best-case optimizer missed a deeper local minimum below conservative, refine with warm-start
+        # If best-case optimizer missed a deeper local minimum below structural or conservative, refine
+        if res_min_w["feasible"] and res_min["R_vc"] > res_min_w["R_vc"]:
+            res_min = res_min_w
         if res_min["R_vc"] > res_max_0["R_vc"] * (1.0 + 1e-5) and seed_from_cons is not None:
             res_min_r = optimize_vc_fast(
                 db, fl, k_s, D_b, Q, T_amb, geom, pre_h, pre_c0, Bi, mp_min,
@@ -2147,6 +2288,14 @@ def _sweep_worker_chunk(args):
             )
             if res_min_r["R_vc"] < res_min["R_vc"]:
                 res_min = res_min_r
+        if res_min["R_vc"] > res_max_0["R_vc"] * (1.0 + 1e-5) and res_max_0["x_opt"] is not None:
+            res_min_nw = optimize_vc_fast(
+                db, fl, k_s, D_b, Q, T_amb, geom, pre_h, pre_c0, Bi, mp_min,
+                t_wall_min=tw_struct, optimize_walls=False, optimize_rpc=True,
+                extra_seed=res_max_0["x_opt"], maxiter_slsqp=30,
+            )
+            if res_min_nw["feasible"] and res_min_nw["R_vc"] < res_min["R_vc"]:
+                res_min = res_min_nw
         p_min = db.props(fl, res_min["T_sat"])
         lb_min_bp = analytical_lower_bound_with_bypass(
             p_min, k_s, D_b, Q, geom, Bi, R_solid_int,
@@ -2155,10 +2304,16 @@ def _sweep_worker_chunk(args):
         lb_min = lb_min_bp["lb"]
 
         # 5. Crossover certificate (Theorem 7.1, unconditional subinterval enclosure)
-        cert_ic_le_0 = analytical_crossover_certificate(
-            db, fl, k_s, D_b, Q, T_amb, geom, Bi, R_solid_int_ub,
-            t_wall_min=0.0, f_pil_shunt=geom["f_pil"], n_sub=64,
-        )
+        T_max_est = T_amb + Q * (R_solid_int_ub + 1.0 / Bi) / (k_s * D_b)
+        if T_max_est <= FLUID_EVAL_BOUNDS_K[fl][1] + 20.0:
+            pre_h_cert = MuzychkaPlate(geom["Lb"], geom["Wb"], geom["Lh"], geom["Wh"], geom["xh"], geom["yh"], M=64)
+            R_solid_int_ub_cert = pre_h_cert.R_1layer_int_ub(geom["tau_t"], Bi)
+            cert_ic_le_0 = analytical_crossover_certificate(
+                db, fl, k_s, D_b, Q, T_amb, geom, Bi, R_solid_int_ub_cert,
+                t_wall_min=0.0, f_pil_shunt=geom["f_pil"], n_sub=64, pre_h=pre_h_cert,
+            )
+        else:
+            cert_ic_le_0 = False
 
         # Check all inequalities (tolerance 1e-5 for floating-point/SLSQP convergence)
         TOL = 1.0 + 1e-5
