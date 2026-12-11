@@ -86,12 +86,24 @@ Verified `#print axioms` output for all six theorems: `[propext, Classical.choic
 
 ---
 
-## 5. Reproduction Commands
+## 5. Empirical Literature, 3D CFD Benchmarks & Frontier Optimization
 
-### Numerical Verification & Phase Diagram
-Requires Python 3.10+ with `numpy`, `scipy`, `matplotlib`, and `CoolProp`:
+* **Experimental Literature Validation ([`literature_validation.md`](./literature_validation.md) / [`literature_validation.py`](./literature_validation.py)):** Benchmarks **15** peer-reviewed metallic vapour chamber / ultra-thin flat heat pipe prototypes (plus **5** dryout limits, **2** sustained high-flux benchmarks, and **2** out-of-scope polymer/organic boundary checks) against the universal analytical bounds — **0** lower-bound violations and **0** Theorem 7.1 false positives.
+* **3D Navier–Stokes / Darcy–Brinkman CFD Benchmarks ([`compare_cfd_benchmarks.py`](./compare_cfd_benchmarks.py)):** Evaluates the analytical and numerical bounds against **6** published 3D CFD studies (`Xiao & Faghri 2008`, ultra-thin $10\times 20\times 1.6\text{ mm}$, `Ranjan et al. 2012`, `Patankar et al. 2018`, `Koito et al. 2006`, `Chen et al. 2015`) — **6 / 6** pass $`R_{\text{analytical, min}} \le R_{\text{VC, CFD}}`$ with **0** violations.
+* **Copper–Water $`I_c(Q, \text{Bi})`$ Frontier Sweep ([`ic_sweep_results.md`](./ic_sweep_results.md) / [`optimize_ic_sweep.py`](./optimize_ic_sweep.py)):** Global thickness + 8-variable internal geometry optimization across **23** valid $(D_b, \text{Bi}, Q)$ operating points for both theoretical best-case ($`I_{c,\text{best}}`$) and $1.5\times$ dryout-certified safe ($`I_{c,\text{safe}}`$) designs.
+
+---
+
+## 6. Reproduction Commands
+
+### Numerical Verification, Benchmarks & Phase Diagram
+Requires Python 3.10+ (`pip install -r requirements.txt`):
 ```bash
+pip install -r requirements.txt
 python verify_bounds.py
+python literature_validation.py
+python compare_cfd_benchmarks.py
+python optimize_ic_sweep.py
 ```
 
 ### Lean 4 Proof Verification
@@ -101,3 +113,9 @@ lake update
 lake exe cache get
 lake build
 ```
+
+---
+
+## 7. License
+
+Released under the [MIT License](./LICENSE).
