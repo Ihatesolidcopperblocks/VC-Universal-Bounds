@@ -1,0 +1,128 @@
+{
+  "n_total": 54144,
+  "n_feas_min": 48580,
+  "n_feas_min_wall": 48135,
+  "n_feas_max_horiz": 40901,
+  "n_feas_max_grav": 24531,
+  "n_feas_anal_ub": 36750,
+  "viol_anal_min_vs_vc_min": 0,
+  "viol_anal_min_wall_vs_vc_min_wall": 0,
+  "viol_vc_min_vs_vc_max_horiz": 0,
+  "viol_vc_min_vs_vc_max_grav": 0,
+  "viol_vc_max_horiz_vs_grav": 1,
+  "viol_vc_max_vs_anal_ub": 0,
+  "viol_crossover_cert": 0,
+  "n_crossover_cert_true": 12,
+  "n_actual_ic_le_0": 5820,
+  "worst_lb_ratio": 0.999998526260356,
+  "de_total": 352,
+  "de_feas": 326,
+  "de_viol_lb": 0,
+  "de_viol_min_max": 0,
+  "lb_tightness_p05": 0.5713842369642324,
+  "lb_tightness_median": 0.9914424679464132,
+  "lb_tightness_p95": 0.9998708094884908,
+  "lb_tightness_max": 0.999998526260356,
+  "max_over_min_median": 1.08679643956319,
+  "de_tightness_median": 0.9807614868391057,
+  "de_tightness_max": 0.9999475277438094,
+  "pair_stats": {
+    "Acetone|Aluminum": {
+      "n": 5345,
+      "median": 0.9933569937889092,
+      "max": 0.9999863064074568
+    },
+    "Acetone|Copper": {
+      "n": 5186,
+      "median": 0.9945622089232071,
+      "max": 0.9999946131765638
+    },
+    "Acetone|Titanium": {
+      "n": 5911,
+      "median": 0.9796211840196037,
+      "max": 0.999912875334002
+    },
+    "Ethanol|Aluminum": {
+      "n": 5007,
+      "median": 0.9953515033126615,
+      "max": 0.9999925415541768
+    },
+    "Ethanol|Copper": {
+      "n": 4729,
+      "median": 0.9959431770238442,
+      "max": 0.9999960677286872
+    },
+    "Ethanol|Titanium": {
+      "n": 5685,
+      "median": 0.9858209468441703,
+      "max": 0.9999677733342394
+    },
+    "Water|Aluminum": {
+      "n": 5468,
+      "median": 0.9955171756757822,
+      "max": 0.999997195525423
+    },
+    "Water|Copper": {
+      "n": 5318,
+      "median": 0.9959331222743972,
+      "max": 0.999998526260356
+    },
+    "Water|Titanium": {
+      "n": 5931,
+      "median": 0.988836646811456,
+      "max": 0.9999815815419731
+    }
+  },
+  "c7_modal_refinement": {
+    "M_eval": 64,
+    "T_sat_lb": 308.0361792678148,
+    "T_sat_ub": 308.13617926781484,
+    "eta_loop_lb": 0.3789136180485188,
+    "eta_loop_ub": 0.3889136180485188,
+    "max_viol_ub": 0.0,
+    "R_vc_modal_ub": 15.964784588122496,
+    "R_vc_ub": 53.144776774437666,
+    "replays": [
+      {
+        "M": 12,
+        "converged": true,
+        "T_sat": 307.9189776085688,
+        "q_loop_frac": 0.37428391656411103,
+        "max_viol": 0.0,
+        "R_vc": 15.379514510208299
+      },
+      {
+        "M": 64,
+        "converged": true,
+        "T_sat": 308.08431570269613,
+        "q_loop_frac": 0.38380617331818456,
+        "max_viol": 0.0,
+        "R_vc": 15.892633674722674
+      },
+      {
+        "M": 100,
+        "converged": true,
+        "T_sat": 308.09229207163463,
+        "q_loop_frac": 0.38426581301050605,
+        "max_viol": 0.0,
+        "R_vc": 15.913108940117308
+      },
+      {
+        "M": 200,
+        "converged": true,
+        "T_sat": 308.0961716822539,
+        "q_loop_frac": 0.3844893382790873,
+        "max_viol": 0.0,
+        "R_vc": 15.922811552362823
+      },
+      {
+        "M": 400,
+        "converged": true,
+        "T_sat": 308.0971634163757,
+        "q_loop_frac": 0.3845464558338529,
+        "max_viol": 0.0,
+        "R_vc": 15.925304962715273
+      }
+    ]
+  }
+}

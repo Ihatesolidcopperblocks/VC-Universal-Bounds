@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+title: "Passive Flat Vapour Chamber Thermal Resistance Bounds & Solid-Spreader Crossover Criteria"
+message: "If you use this software, analytical derivations, or Lean 4 proofs, please cite this repository."
+type: software
+authors:
+  - alias: Ihatesolidcopperblocks
+repository-code: "https://github.com/Ihatesolidcopperblocks/VC-Universal-Bounds"
+doi: 10.5281/zenodo.25081059
+license: MIT
+keywords:
+  - vapour-chamber
+  - vapor-chamber
+  - thermal-resistance
+  - heat-transfer
+  - phase-change
+  - lean4
+  - mathlib
