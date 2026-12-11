@@ -2,6 +2,22 @@
 
 Rigorous **symbolic analytical lower and upper bounds** on the total thermal resistance $`R_{\text{VC}}`$ of an ideally sealed, properly charged passive flat vapour chamber, **exact closed-form crossover criteria** against a thickness-matched solid metal spreader ($`R_{\text{solid}}`$), **54,144+ randomized multi-fluid numerical audits**, and **machine-checked Lean 4 / Mathlib proofs** of the core lower-bound and crossover theorems.
 
+![Passive Flat Vapour Chamber Regime Phase Map](./crossover_map.png)
+*Regime phase diagram across slenderness $`\tau_t`$, heater area fraction $`\epsilon_h`$, and cooling Biot number $\text{Bi}$, highlighting where $`I_c \le 0`$ (a solid metal plate is provably as good or better than any passive vapour chamber).*
+
+### Quick Start: Check Your Own Vapour Chamber
+Test any geometry, fluid, metal, heat load, and cooling boundary condition in seconds using [`check_my_vc.py`](./check_my_vc.py):
+```bash
+pip install -r requirements.txt
+python check_my_vc.py --Lb 80 --Wb 80 --t 1.2 --Lh 10 --Wh 10 --Q 50 --h_cold 500
+```
+```text
+Solid Copper   (thickness-matched) : R_solid = 0.8051 K/W  | T_max = 65.25 C
+Best-Case VC Optimum                  : R_VC,min= 0.3470 K/W  | T_max = 42.35 C | Ic = +56.89% (OK)
+Conservative VC Bound (phi=0 deg)     : R_VC,max= 0.6611 K/W  | T_max = 58.06 C | Ic = +17.88% (OK)
+Verdict  : VC STRONGLY FAVORED (beats solid plate even under conservative upper bound)
+```
+
 ---
 
 ## 1. Formulation & Physical Scope
@@ -100,6 +116,7 @@ Verified `#print axioms` output for all six theorems: `[propext, Classical.choic
 Requires Python 3.10+ (`pip install -r requirements.txt`):
 ```bash
 pip install -r requirements.txt
+python check_my_vc.py
 python verify_bounds.py
 python literature_validation.py
 python compare_cfd_benchmarks.py
